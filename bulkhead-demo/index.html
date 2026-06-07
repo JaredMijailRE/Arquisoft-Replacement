@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Demostración: Patrón Mamparo (Bulkhead)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Space+Grotesk:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="glass-bg"></div>
+
+  <header>
+    <div class="container">
+      <a href="../README.md" class="back-link">← Volver al README</a>
+      <h1>Patrón de Calidad: Mamparo (Bulkhead)</h1>
+      <p class="subtitle">Simulador de Resiliencia, Aislamiento de Recursos e Inanición (Starvation)</p>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="server-status-banner" class="status-banner" style="display: block;">
+      🔴 Servidor Gateway Desconectado. Para ejecutar esta demo real en Docker, corre: <code>docker-compose up --build</code> en tu terminal.
+    </div>
+
+    <!-- Panel superior: Selector de Modo de Arquitectura -->
+    <section class="card mode-selector-card">
+      <h2>1. Seleccionar Arquitectura del Servidor</h2>
+      <p class="description">Elige cómo se distribuirán los hilos de CPU / conexiones de base de datos en el servidor.</p>
+      
+      <div class="mode-tabs">
+        <button id="tab-no-bulkhead" class="tab-btn active" onclick="switchMode('no-bulkhead')">
+          <span class="tab-title">Sin Bulkhead</span>
+          <span class="tab-desc">Pool compartido de 2 hilos para todas las peticiones</span>
+        </button>
+        <button id="tab-with-bulkhead" class="tab-btn" onclick="switchMode('with-bulkhead')">
+          <span class="tab-title">Con Bulkhead (Aislado)</span>
+          <span class="tab-desc">Mamparos separados: Catálogo (1 hilo) | Pagos (1 hilo)</span>
+        </button>
+      </div>
+    </section>
+
+    <div class="grid-layout">
+      <!-- Panel de Control e Inyección de Carga -->
+      <section class="card control-card">
+        <h2>2. Generador de Carga (Tráfico Web)</h2>
+        <p class="description">Envía peticiones al servidor para observar cómo reacciona bajo estrés.</p>
+        
+        <div class="request-generator">
+          <div class="req-type-card req-catalog">
+            <h3>Consulta de Catálogo (Rápida)</h3>
+            <p>Simula a un cliente navegando la tienda. Demora <strong>200ms</strong>.</p>
+            <button class="btn btn-blue" onclick="sendCatalog()">Enviar 1 Catálogo</button>
+          </div>
+
+          <div class="req-type-card req-payment">
+            <h3>Procesar Pago (Lento / Inestable)</h3>
+            <p>Simula una llamada a pasarela externa. Demora <strong>3000ms</strong>.</p>
+            <div class="btn-group">
+              <button class="btn btn-orange" onclick="sendPayment()">Enviar 1 Pago</button>
+              <button class="btn btn-red" onclick="sendPaymentBurst()">Enviar Ráfaga (3 Pagos)</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="macro-scenarios">
+          <h3>Escenarios Macroscópicos de Stress Test</h3>
+          <p class="description">Simula comportamientos automatizados de producción.</p>
+          <div class="actions">
+            <button class="btn btn-secondary" onclick="runMixedBurst()">Simular Ráfaga Mixta (3 Pagos + 2 Catálogos)</button>
+            <button class="btn btn-danger" onclick="resetSimulator()">Limpiar Simulador</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Panel de Visualización de Pools de Hilos -->
+      <section class="card pools-card">
+        <h2>3. Monitor de Pools de Hilos (CPU / Servidor)</h2>
+        <p class="description">Hilos activos del servidor y tareas esperando en la cola en tiempo real.</p>
+        
+        <div id="pools-container" class="pools-grid">
+          <!-- Dinámico según modo seleccionado -->
+        </div>
+      </section>
+    </div>
+
+    <!-- Sección de Estadísticas -->
+    <section class="card stats-card">
+      <h2>4. Estadísticas del Sistema (Métricas de Calidad)</h2>
+      <p class="description">Métricas de disponibilidad y latencia acumuladas.</p>
+      
+      <div class="stats-grid">
+        <div class="stat-box">
+          <h3>Consultas de Catálogo</h3>
+          <div class="stat-metrics">
+            <div>Enviadas: <strong id="stat-cat-sent">0</strong></div>
+            <div>Exitosas: <strong id="stat-cat-ok" class="text-green">0</strong></div>
+            <div>Rechazadas: <strong id="stat-cat-fail" class="text-red">0</strong></div>
+            <div>T. Promedio: <strong id="stat-cat-time">0 ms</strong></div>
+          </div>
+        </div>
+
+        <div class="stat-box">
+          <h3>Procesamiento de Pagos</h3>
+          <div class="stat-metrics">
+            <div>Enviadas: <strong id="stat-pay-sent">0</strong></div>
+            <div>Exitosas: <strong id="stat-pay-ok" class="text-green">0</strong></div>
+            <div>Rechazadas: <strong id="stat-pay-fail" class="text-red">0</strong></div>
+            <div>T. Promedio: <strong id="stat-pay-time">0 ms</strong></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Registro de Consola -->
+    <section class="card console-card">
+      <h2>Registro de Eventos del Servidor (Server Logs)</h2>
+      <div class="console-box" id="console-logs">
+        <div class="console-line system-line">[SISTEMA] Servidor iniciado. Listo para despachar peticiones.</div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <p>Diseño de Arquitectura de Software - Universidad Nacional de Colombia</p>
+    </div>
+  </footer>
+
+  <script src="bulkhead.js"></script>
+  <script>
+    const sim = new BulkheadClient();
+
+    // Callback para logs
+    sim.onLog((msg, type = "info") => {
+      const consoleBox = document.getElementById("console-logs");
+      const line = document.createElement("div");
+      
+      line.className = `console-line ${type}-line`;
+      const time = new Date().toLocaleTimeString();
+      line.textContent = `[${time}] ${msg}`;
+      
+      consoleBox.appendChild(line);
+      consoleBox.scrollTop = consoleBox.scrollHeight;
+    });
+
+    // Callback para actualizaciones de UI
+    sim.onUpdate((data) => {
+      const banner = document.getElementById("server-status-banner");
+      
+      // Control de botones de inyección según la conexión
+      const isConnected = data.connected;
+      const inputs = document.querySelectorAll(".request-generator button, .macro-scenarios button, .mode-tabs button");
+      inputs.forEach(btn => {
+        btn.disabled = !isConnected;
+      });
+
+      if (!isConnected) {
+        banner.style.display = "block";
+        document.getElementById("pools-container").innerHTML = "<div class='pool-waiting'>Esperando conexión con el servidor Gateway de Docker en localhost:3000...</div>";
+        return;
+      }
+
+      banner.style.display = "none";
+
+      // 1. Renderizar Pools de Hilos
+      const container = document.getElementById("pools-container");
+      container.innerHTML = "";
+
+      // Sincronizar clases activas en los tabs
+      document.getElementById("tab-no-bulkhead").classList.toggle("active", data.mode === "no-bulkhead");
+      document.getElementById("tab-with-bulkhead").classList.toggle("active", data.mode === "with-bulkhead");
+
+      if (data.mode === "no-bulkhead") {
+        container.appendChild(createPoolUI("Pool Compartido (Único)", data.shared));
+      } else {
+        container.appendChild(createPoolUI("Mamparo Catálogo (Navegación)", data.catalog, "catalog-pool"));
+        container.appendChild(createPoolUI("Mamparo Pagos (Transacciones)", data.payment, "payment-pool"));
+      }
+
+      // 2. Renderizar Estadísticas
+      document.getElementById("stat-cat-sent").textContent = data.stats.catalog.sent;
+      document.getElementById("stat-cat-ok").textContent = data.stats.catalog.success;
+      document.getElementById("stat-cat-fail").textContent = data.stats.catalog.rejected;
+      
+      const avgCat = data.stats.catalog.success > 0
+        ? Math.round(data.stats.catalog.totalLatency / data.stats.catalog.success)
+        : 0;
+      document.getElementById("stat-cat-time").textContent = `${avgCat} ms`;
+
+      document.getElementById("stat-pay-sent").textContent = data.stats.payment.sent;
+      document.getElementById("stat-pay-ok").textContent = data.stats.payment.success;
+      document.getElementById("stat-pay-fail").textContent = data.stats.payment.rejected;
+
+      const avgPay = data.stats.payment.success > 0
+        ? Math.round(data.stats.payment.totalLatency / data.stats.payment.success)
+        : 0;
+      document.getElementById("stat-pay-time").textContent = `${avgPay} ms`;
+    });
+
+    // Helper para generar estructura de Pool en UI
+    function createPoolUI(title, poolData, cssClass = "") {
+      const div = document.createElement("div");
+      div.className = `pool-card ${cssClass}`;
+
+      const header = document.createElement("div");
+      header.className = "pool-header";
+      header.innerHTML = `<h4>${title}</h4><span>Hilos: ${poolData.activeList.length}/${poolData.max}</span>`;
+      div.appendChild(header);
+
+      // Crear ranuras de hilos activos
+      const threadsContainer = document.createElement("div");
+      threadsContainer.className = "threads-container";
+      
+      for (let i = 0; i < poolData.max; i++) {
+        const slot = document.createElement("div");
+        slot.className = "thread-slot";
+        
+        const taskType = poolData.activeList[i];
+        if (taskType) {
+          slot.classList.add(`thread-busy-${taskType}`);
+          slot.innerHTML = `<span class="thread-label">${taskType === "catalog" ? "CAT" : "PAG"}</span>`;
+        } else {
+          slot.classList.add("thread-idle");
+          slot.innerHTML = `<span class="thread-label">Libre</span>`;
+        }
+        threadsContainer.appendChild(slot);
+      }
+      div.appendChild(threadsContainer);
+
+      // Crear visualización de la cola
+      const queueContainer = document.createElement("div");
+      queueContainer.className = "queue-container";
+      queueContainer.innerHTML = `<h5>Cola de Espera (${poolData.queueList.length}/${poolData.maxQueue})</h5>`;
+      
+      const queueList = document.createElement("div");
+      queueList.className = "queue-list";
+      
+      for (let i = 0; i < poolData.maxQueue; i++) {
+        const dot = document.createElement("div");
+        dot.className = "queue-dot";
+        const qType = poolData.queueList[i];
+        if (qType) {
+          dot.classList.add(`queue-dot-${qType}`);
+        } else {
+          dot.classList.add("queue-dot-empty");
+        }
+        queueList.appendChild(dot);
+      }
+      queueContainer.appendChild(queueList);
+      div.appendChild(queueContainer);
+
+      return div;
+    }
+
+    // Acciones de Botón
+    function switchMode(mode) {
+      sim.setMode(mode);
+    }
+
+    function sendCatalog() {
+      sim.sendCatalogRequest();
+    }
+
+    function sendPayment() {
+      sim.sendPaymentRequest();
+    }
+
+    function sendPaymentBurst() {
+      for (let i = 0; i < 3; i++) {
+        sim.sendPaymentRequest();
+      }
+    }
+
+    function runMixedBurst() {
+      // Enviar 3 pagos primero para saturar
+      for (let i = 0; i < 3; i++) {
+        sim.sendPaymentRequest();
+      }
+      // Enviar 2 catálogos inmediatamente después
+      setTimeout(() => {
+        for (let i = 0; i < 2; i++) {
+          sim.sendCatalogRequest();
+        }
+      }, 50);
+    }
+
+    function resetSimulator() {
+      sim.reset();
+    }
+
+    // Inicializar la UI al cargar
+    window.onload = function() {
+      sim.start();
+    };
+  </script>
+</body>
+</html>

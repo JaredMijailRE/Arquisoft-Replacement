@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Demostración: Patrón Pizarra (Blackboard)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Space+Grotesk:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="glass-bg"></div>
+  
+  <header>
+    <div class="container">
+      <a href="../README.md" class="back-link">← Volver al README</a>
+      <h1>Patrón Arquitectural: Pizarra (Blackboard)</h1>
+      <p class="subtitle">Simulador de Moderación Colaborativa y Heurística de Contenido</p>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="server-status-banner" class="status-banner" style="display: none;">
+      🔴 Servidor Pizarra Central Desconectado. Para ejecutar esta demo real en Docker, corre: <code>docker-compose up --build</code> en tu terminal.
+    </div>
+
+    <!-- Panel superior: Entrada de datos -->
+    <section class="card control-panel">
+      <h2>1. Entrada de Texto</h2>
+      <div class="form-group">
+        <label for="text-presets">Seleccionar un ejemplo preestablecido:</label>
+        <select id="text-presets" onchange="loadPreset()">
+          <option value="preset-1">Español - Mensaje Seguro (Positivo)</option>
+          <option value="preset-2">Español - Spam Directo (Alto Riesgo)</option>
+          <option value="preset-3">Inglés - Mensaje Seguro (Neutro)</option>
+          <option value="preset-4">Inglés - Queja con Tono Negativo (No es Spam)</option>
+          <option value="preset-5">Mensaje Mixto / Sospechoso (Riesgo Medio)</option>
+        </select>
+      </div>
+      
+      <div class="form-group">
+        <label for="input-text">Texto a moderar y categorizar:</label>
+        <textarea id="input-text" rows="4" placeholder="Escribe algo aquí..."></textarea>
+      </div>
+
+      <div class="actions">
+        <button id="btn-reset" class="btn btn-secondary" onclick="resetDemo()">Reiniciar Pizarra</button>
+        <button id="btn-step" class="btn btn-primary" onclick="executeStep()">Paso a Paso</button>
+        <button id="btn-run" class="btn btn-success" onclick="runAll()">Ejecutar Todo</button>
+      </div>
+    </section>
+
+    <!-- Sección intermedia: Pizarra y Fuentes de Conocimiento -->
+    <div class="grid-layout">
+      <!-- Pizarra Visual -->
+      <section class="card blackboard-card">
+        <div class="card-header">
+          <h2>La Pizarra (Blackboard)</h2>
+          <span id="blackboard-status" class="badge badge-initial">Estado: Inicial</span>
+        </div>
+        <p class="description">Almacena el estado actual del problema y las hipótesis parciales.</p>
+        
+        <div class="blackboard-grid">
+          <div class="bb-slot" id="slot-text">
+            <span class="slot-label">Texto Original</span>
+            <div class="slot-value" id="val-text">(Vacío)</div>
+          </div>
+          
+          <div class="bb-slot" id="slot-language">
+            <span class="slot-label">Idioma Detectado</span>
+            <div class="slot-value" id="val-language">Pendiente...</div>
+          </div>
+          
+          <div class="bb-slot" id="slot-sentiment">
+            <span class="slot-label">Análisis de Sentimiento</span>
+            <div class="slot-value" id="val-sentiment">Pendiente...</div>
+          </div>
+          
+          <div class="bb-slot" id="slot-spam">
+            <span class="slot-label">Riesgo de Spam</span>
+            <div class="slot-value" id="val-spam">Pendiente...</div>
+          </div>
+
+          <div class="bb-slot full-width" id="slot-verdict">
+            <span class="slot-label">Veredicto Final</span>
+            <div class="slot-value" id="val-verdict">Pendiente de resolución colaborativa...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Fuentes de Conocimiento -->
+      <section class="card ks-card">
+        <h2>Fuentes de Conocimiento (Knowledge Sources)</h2>
+        <p class="description">Componentes autónomos especialistas que actúan sobre la Pizarra.</p>
+        
+        <div class="ks-list">
+          <div class="ks-item" id="ks-LanguageDetectorKS">
+            <div class="ks-header">
+              <h3>LanguageDetectorKS</h3>
+              <span class="ks-status" id="status-LanguageDetectorKS">Inactiva</span>
+            </div>
+            <p>Detecta el idioma nativo buscando morfemas y palabras frecuentes en español o inglés.</p>
+            <div class="ks-condition">Precondición: <code>idioma == null</code></div>
+            <div class="ks-footer">
+              <button class="btn-ks-run" id="btn-run-LanguageDetectorKS" onclick="runKS('LanguageDetectorKS')">Ejecutar</button>
+              <span class="ks-precondition-status blocked" id="pre-status-LanguageDetectorKS">⚠️ Bloqueado</span>
+            </div>
+          </div>
+
+          <div class="ks-item" id="ks-SentimentAnalyzerKS">
+            <div class="ks-header">
+              <h3>SentimentAnalyzerKS</h3>
+              <span class="ks-status" id="status-SentimentAnalyzerKS">Inactiva</span>
+            </div>
+            <p>Evalúa el sentimiento (positivo/negativo) usando el diccionario específico del idioma.</p>
+            <div class="ks-condition">Precondición: <code>idioma != null && sentimiento == null</code></div>
+            <div class="ks-footer">
+              <button class="btn-ks-run" id="btn-run-SentimentAnalyzerKS" onclick="runKS('SentimentAnalyzerKS')">Ejecutar</button>
+              <span class="ks-precondition-status blocked" id="pre-status-SentimentAnalyzerKS">⚠️ Bloqueado</span>
+            </div>
+          </div>
+
+          <div class="ks-item" id="ks-SpamDetectorKS">
+            <div class="ks-header">
+              <h3>SpamDetectorKS</h3>
+              <span class="ks-status" id="status-SpamDetectorKS">Inactiva</span>
+            </div>
+            <p>Escanea el contenido para encontrar patrones de phishing, links sospechosos o estafas.</p>
+            <div class="ks-condition">Precondición: <code>spam == null</code></div>
+            <div class="ks-footer">
+              <button class="btn-ks-run" id="btn-run-SpamDetectorKS" onclick="runKS('SpamDetectorKS')">Ejecutar</button>
+              <span class="ks-precondition-status blocked" id="pre-status-SpamDetectorKS">⚠️ Bloqueado</span>
+            </div>
+          </div>
+
+          <div class="ks-item" id="ks-VerdictKS">
+            <div class="ks-header">
+              <h3>VerdictKS</h3>
+              <span class="ks-status" id="status-VerdictKS">Inactiva</span>
+            </div>
+            <p>Orquesta los resultados y publica un dictamen definitivo (Aprobado/Rechazado) con su justificación.</p>
+            <div class="ks-condition">Precondición: <code>idioma, sentimiento, spam != null && veredicto == null</code></div>
+            <div class="ks-footer">
+              <button class="btn-ks-run" id="btn-run-VerdictKS" onclick="runKS('VerdictKS')">Ejecutar</button>
+              <span class="ks-precondition-status blocked" id="pre-status-VerdictKS">⚠️ Bloqueado</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Sección inferior: Consola de Control Shell -->
+    <section class="card console-card">
+      <h2>Componente de Control (Control Shell) - Registro de Eventos</h2>
+      <p class="description">Auditoría en tiempo real del flujo de ejecución orquestado.</p>
+      <div class="console-box" id="console-logs">
+        <div class="console-line system-line">[SISTEMA] Listo para iniciar. Ingrese texto y seleccione "Paso a Paso" o "Ejecutar Todo".</div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <p>Diseño de Arquitectura de Software - Universidad Nacional de Colombia</p>
+    </div>
+  </footer>
+
+  <!-- Importar lógica de Pizarra -->
+  <script src="blackboard.js"></script>
+  <script>
+    // Inicialización de las clases
+    const blackboard = new Blackboard();
+    
+    const sources = [
+      new LanguageDetectorKS(),
+      new SentimentAnalyzerKS(),
+      new SpamDetectorKS(),
+      new VerdictKS()
+    ];
+
+    const control = new ControlShell(blackboard, sources);
+
+    // Mapeo de presets
+    const presets = {
+      "preset-1": "¡Hola a todos! Este es un día maravilloso y excelente. Qué gran oportunidad para aprender.",
+      "preset-2": "¡¡GRATIS!! Ganaste un premio de 1000 usd de forma inmediata. Haz click aquí ya mismo http://estafa.com/premio",
+      "preset-3": "This is a basic tutorial for web development. We will use simple components for our app layout.",
+      "preset-4": "I am having a terrible experience with this service. The server is always down and it is a worst nightmare.",
+      "preset-5": "Hello, click here to get a free ticket for the event! Excelent opportunity."
+    };
+
+    // Funciones globales de UI
+    function loadPreset() {
+      const selected = document.getElementById("text-presets").value;
+      document.getElementById("input-text").value = presets[selected] || "";
+      resetDemo();
+    }
+
+    function addConsoleLog(message, type = "info") {
+      const consoleBox = document.getElementById("console-logs");
+      const line = document.createElement("div");
+      line.className = `console-line ${type}-line`;
+      
+      const time = new Date().toLocaleTimeString();
+      line.textContent = `[${time}] ${message}`;
+      
+      consoleBox.appendChild(line);
+      consoleBox.scrollTop = consoleBox.scrollHeight;
+    }
+
+    // Configurar el log en el ControlShell
+    control.onLog((msg) => {
+      let type = "info";
+      if (msg.includes("ERROR")) type = "error";
+      else if (msg.includes("completó") || msg.includes("escrito")) type = "success";
+      else if (msg.includes("Evaluando") || msg.includes("Iniciando")) type = "system";
+      
+      addConsoleLog(msg, type);
+    });
+
+    // Callback global de estado del servidor
+    window.onServerStatus = function(connected) {
+      const banner = document.getElementById("server-status-banner");
+      if (connected) {
+        banner.style.display = "none";
+      } else {
+        banner.style.display = "block";
+      }
+      blackboard.notify();
+    };
+
+    // Suscribirse a cambios en la pizarra para actualizar UI
+    blackboard.onChange((data) => {
+      // Actualizar valores en los slots
+      document.getElementById("val-text").textContent = data.text || "(Vacío)";
+      document.getElementById("val-language").textContent = data.language || "Pendiente...";
+      document.getElementById("val-sentiment").textContent = data.sentiment || "Pendiente...";
+      document.getElementById("val-spam").textContent = data.spamRisk || "Pendiente...";
+      document.getElementById("val-verdict").textContent = data.finalVerdict || "Pendiente de resolución colaborativa...";
+
+      // Actualizar badges
+      const statusBadge = document.getElementById("blackboard-status");
+      statusBadge.className = "badge";
+      if (data.status === "initial") {
+        statusBadge.classList.add("badge-initial");
+        statusBadge.textContent = "Estado: Inicial";
+      } else if (data.status === "running") {
+        statusBadge.classList.add("badge-running");
+        statusBadge.textContent = "Estado: Resolviendo";
+      } else if (data.status === "interactive") {
+        statusBadge.classList.add("badge-running");
+        statusBadge.textContent = "Estado: Interactivo (Paso a Paso)";
+      } else if (data.status === "completed") {
+        statusBadge.classList.add("badge-completed");
+        statusBadge.textContent = "Estado: Resuelto";
+      }
+
+      // Estilos visuales a los slots que ya tienen valor
+      toggleSlotHighlight("slot-language", data.language);
+      toggleSlotHighlight("slot-sentiment", data.sentiment);
+      toggleSlotHighlight("slot-spam", data.spamRisk);
+      toggleSlotHighlight("slot-verdict", data.finalVerdict);
+
+      // Deshabilitar botones según el estado y la conexión
+      const isConnected = blackboard.connected;
+      const isRunning = data.status === "running";
+      const isCompleted = data.status === "completed";
+      const isInitial = data.status === "initial";
+      const isInteractive = data.status === "interactive";
+
+      const canRun = isConnected && (isInitial || isInteractive);
+      document.getElementById("btn-step").disabled = !canRun;
+      document.getElementById("btn-run").disabled = !canRun;
+      document.getElementById("input-text").disabled = !isConnected || !isInitial;
+
+      // Actualizar botones y estados individuales de las KS
+      sources.forEach(src => {
+        const btn = document.getElementById(`btn-run-${src.name}`);
+        const preStatus = document.getElementById(`pre-status-${src.name}`);
+        const card = document.getElementById(`ks-${src.name}`);
+
+        if (!isConnected) {
+          btn.disabled = true;
+          preStatus.className = "ks-precondition-status blocked";
+          preStatus.textContent = "🔴 Desconectado";
+          card.classList.remove("ks-completed", "ks-ready-glow", "ks-active");
+          return;
+        }
+
+        if (data.status === "running") {
+          btn.disabled = true;
+          return;
+        }
+
+        let isDone = false;
+        if (src.name === "LanguageDetectorKS" && data.language !== null) isDone = true;
+        if (src.name === "SentimentAnalyzerKS" && data.sentiment !== null) isDone = true;
+        if (src.name === "SpamDetectorKS" && data.spamRisk !== null) isDone = true;
+        if (src.name === "VerdictKS" && data.finalVerdict !== null) isDone = true;
+
+        if (isDone) {
+          btn.disabled = true;
+          preStatus.className = "ks-precondition-status done";
+          preStatus.textContent = "✔ Completado";
+          card.classList.add("ks-completed");
+          card.classList.remove("ks-active", "ks-ready-glow");
+        } else {
+          const canContribute = src.canContribute(blackboard);
+          btn.disabled = !canContribute;
+          if (canContribute) {
+            preStatus.className = "ks-precondition-status ready";
+            preStatus.textContent = "✅ Listo";
+            card.classList.add("ks-ready-glow");
+            card.classList.remove("ks-completed");
+          } else {
+            preStatus.className = "ks-precondition-status blocked";
+            let reason = "Faltan datos";
+            if (src.name === "SentimentAnalyzerKS" && data.language === null) reason = "Falta Idioma";
+            if (src.name === "VerdictKS") {
+              const missing = [];
+              if (data.language === null) missing.push("Idioma");
+              if (data.sentiment === null) missing.push("Sentimiento");
+              if (data.spamRisk === null) missing.push("Spam");
+              reason = `Faltan: ${missing.join(", ")}`;
+            }
+            if (data.text.trim() === "") {
+              reason = "Falta Texto";
+            }
+            preStatus.textContent = `⚠️ Bloqueado (${reason})`;
+            card.classList.remove("ks-completed", "ks-ready-glow");
+          }
+        }
+      });
+    });
+
+    function toggleSlotHighlight(id, value) {
+      const el = document.getElementById(id);
+      if (value !== null && !value.toString().includes("Pendiente")) {
+        el.classList.add("has-value");
+      } else {
+        el.classList.remove("has-value");
+      }
+    }
+
+    // Funciones globales vinculadas a las KS (para animación en UI)
+    window.onKSActive = function(name) {
+      const card = document.getElementById(`ks-${name}`);
+      const statusLabel = document.getElementById(`status-${name}`);
+      if (card) {
+        card.classList.add("ks-active");
+        statusLabel.textContent = "Trabajando...";
+        statusLabel.className = "ks-status ks-status-active";
+      }
+    };
+
+    window.onKSInactive = function(name) {
+      const card = document.getElementById(`ks-${name}`);
+      const statusLabel = document.getElementById(`status-${name}`);
+      if (card) {
+        card.classList.remove("ks-active");
+        card.classList.add("ks-completed");
+        statusLabel.textContent = "Aporte Completado";
+        statusLabel.className = "ks-status ks-status-completed";
+      }
+    };
+
+    // Control de eventos de botones
+    function resetDemo() {
+      const text = document.getElementById("input-text").value;
+      blackboard.reset(text);
+      
+      // Reiniciar visualmente las KS
+      sources.forEach(src => {
+        const card = document.getElementById(`ks-${src.name}`);
+        const statusLabel = document.getElementById(`status-${src.name}`);
+        if (card) {
+          card.classList.remove("ks-active", "ks-completed");
+          statusLabel.textContent = "Inactiva";
+          statusLabel.className = "ks-status";
+        }
+      });
+
+      document.getElementById("console-logs").innerHTML = "";
+      addConsoleLog("Pizarra reiniciada. Lista para nuevo análisis.", "system");
+    }
+
+    async function executeStep() {
+      // Si la pizarra está inicializada pero limpia, arrancar
+      if (blackboard.data.status === "initial") {
+        const text = document.getElementById("input-text").value;
+        if (!text.trim()) {
+          addConsoleLog("ERROR: Por favor ingresa texto para analizar.", "error");
+          return;
+        }
+        blackboard.update("text", text);
+      }
+      
+      blackboard.update("status", "running");
+      const executed = await control.step();
+      if (executed) {
+        // Buscar si queda algo más
+        const nextList = control.getEnabledContributors();
+        if (nextList.length === 0) {
+          blackboard.update("status", "completed");
+        } else {
+          blackboard.update("status", "interactive");
+        }
+      } else {
+        blackboard.update("status", "completed");
+      }
+    }
+
+    async function runAll() {
+      if (blackboard.data.status === "initial") {
+        const text = document.getElementById("input-text").value;
+        if (!text.trim()) {
+          addConsoleLog("ERROR: Por favor ingresa texto para analizar.", "error");
+          return;
+        }
+        blackboard.update("text", text);
+      }
+      
+      await control.runAll();
+    }
+
+    // Ejecuta una KS de forma manual a elección del usuario
+    async function runKS(name) {
+      const src = sources.find(s => s.name === name);
+      if (!src) return;
+
+      // Asegurar inicialización de texto si es el primer paso
+      if (blackboard.data.status === "initial") {
+        const text = document.getElementById("input-text").value;
+        if (!text.trim()) {
+          addConsoleLog("ERROR: Por favor ingresa texto para analizar.", "error");
+          return;
+        }
+        blackboard.update("text", text);
+      }
+
+      // Validar precondición por seguridad
+      if (!src.canContribute(blackboard)) {
+        addConsoleLog(`ERROR: No se cumplen las precondiciones para ejecutar '${src.name}'.`, "error");
+        return;
+      }
+
+      blackboard.update("status", "running");
+      
+      window.onKSActive(name);
+      addConsoleLog(`Control Shell (Manual): Iniciando '${src.name}' de forma independiente a petición del usuario.`, "system");
+
+      try {
+        await src.contribute(blackboard);
+        addConsoleLog(`Control Shell (Manual): '${src.name}' finalizó y actualizó la Pizarra.`, "success");
+      } catch (err) {
+        addConsoleLog(`Control Shell (Manual): ERROR en '${src.name}': ${err.message}`, "error");
+      } finally {
+        window.onKSInactive(name);
+        
+        // Determinar siguiente estado
+        const nextList = control.getEnabledContributors();
+        if (nextList.length === 0) {
+          blackboard.update("status", "completed");
+        } else {
+          blackboard.update("status", "interactive");
+        }
+      }
+    }
+
+    // Cargar el primer preset por defecto al arrancar
+    window.onload = function() {
+      loadPreset();
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,89 @@
+version: '3.8'
+
+services:
+  # ==========================================
+  # STACK DEL PATRÓN PIZARRA (BLACKBOARD)
+  # ==========================================
+  
+  # Pizarra Central (Almacena el estado)
+  blackboard-service:
+    build: ./services/blackboard-service
+    container_name: blackboard-service
+    ports:
+      - "5000:5000"
+    networks:
+      - arquisoft-network
+
+  # KS: Detector de Idioma
+  ks-language:
+    build: ./services/ks-language
+    container_name: ks-language
+    ports:
+      - "5001:5001"
+    networks:
+      - arquisoft-network
+
+  # KS: Analizador de Sentimiento
+  ks-sentiment:
+    build: ./services/ks-sentiment
+    container_name: ks-sentiment
+    ports:
+      - "5002:5002"
+    networks:
+      - arquisoft-network
+
+  # KS: Detector de Spam
+  ks-spam:
+    build: ./services/ks-spam
+    container_name: ks-spam
+    ports:
+      - "5003:5003"
+    networks:
+      - arquisoft-network
+
+  # KS: Generador de Veredicto
+  ks-verdict:
+    build: ./services/ks-verdict
+    container_name: ks-verdict
+    ports:
+      - "5004:5004"
+    networks:
+      - arquisoft-network
+
+  # ==========================================
+  # STACK DEL PATRÓN MAMPARO (BULKHEAD)
+  # ==========================================
+  
+  # Gateway Proxy (Controla concurrencia y distribuye tráfico)
+  gateway-service:
+    build: ./services/gateway-service
+    container_name: gateway-service
+    ports:
+      - "3000:3000"
+    networks:
+      - arquisoft-network
+    depends_on:
+      - catalog-service
+      - payment-service
+
+  # Backend: Catálogo
+  catalog-service:
+    build: ./services/catalog-service
+    container_name: catalog-service
+    ports:
+      - "3001:3001"
+    networks:
+      - arquisoft-network
+
+  # Backend: Pagos
+  payment-service:
+    build: ./services/payment-service
+    container_name: payment-service
+    ports:
+      - "3002:3002"
+    networks:
+      - arquisoft-network
+
+networks:
+  arquisoft-network:
+    driver: bridge
